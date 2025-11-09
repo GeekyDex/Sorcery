@@ -1,0 +1,1039 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Sorcery Battle Nexus</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- NippleJS for the virtual joystick -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/nipplejs/0.10.1/nipplejs.min.js"></script>
+    <!-- Magic Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Cinzel+Decorative:wght@700;900&family=Exo+2:wght@400;700&display=swap" rel="stylesheet">
+    <!-- Font Awesome for Icons (Locks/Stars) -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
+
+    <style>
+        :root {
+            --neon-blue: #00f3ff;
+            --neon-purple: #bc13fe;
+            --neon-orange: #ff9e00;
+            --neon-red: #ff0055;
+            --neon-green: #00ff99;
+            --bg-dark: #0a0a12;
+            --glass-bg: rgba(255, 255, 255, 0.05);
+            --border-color: rgba(255, 255, 255, 0.2);
+        }
+
+        body, html {
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            background-color: var(--bg-dark);
+            font-family: 'Exo 2', sans-serif;
+            touch-action: none;
+            color: white;
+        }
+        
+        #game-container {
+            position: relative;
+            width: 100vw;
+            height: 100vh;
+            background: radial-gradient(circle at 50% 50%, #1a1a2e 0%, #0a0a12 100%);
+        }
+
+        canvas {
+            display: block;
+            position: absolute;
+            z-index: 1;
+        }
+
+        /* --- Fancy UI Overlays --- */
+        .ui-overlay {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            pointer-events: none;
+            z-index: 10;
+        }
+        .interactive { pointer-events: auto; }
+
+        /* Magical Background Animation for Menus */
+        .magic-bg {
+            background: linear-gradient(45deg, #130f40, #000000, #240b36);
+            background-size: 400% 400%;
+            animation: gradientBG 15s ease infinite;
+        }
+        @keyframes gradientBG {
+            0% { background-position: 0% 50%; }
+            50% { background-position: 100% 50%; }
+            100% { background-position: 0% 50%; }
+        }
+
+        /* --- Typography & Titles --- */
+        .title-font {
+            font-family: 'Cinzel Decorative', cursive;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+        }
+        .neon-text {
+            color: #fff;
+            text-shadow:
+                0 0 5px #fff,
+                0 0 10px #fff,
+                0 0 20px var(--neon-purple),
+                0 0 40px var(--neon-purple),
+                0 0 80px var(--neon-purple);
+        }
+
+        /* --- Buttons --- */
+        .btn-fancy {
+            position: relative;
+            padding: 1rem 2.5rem;
+            font-family: 'Cinzel Decorative', cursive;
+            font-weight: 900;
+            font-size: 1.2rem;
+            color: var(--neon-blue);
+            background: rgba(0, 0, 20, 0.6);
+            border: 2px solid var(--neon-blue);
+            box-shadow: 0 0 15px rgba(0, 243, 255, 0.3), inset 0 0 15px rgba(0, 243, 255, 0.1);
+            backdrop-filter: blur(5px);
+            overflow: hidden;
+            transition: all 0.3s ease;
+            text-shadow: 0 0 8px var(--neon-blue);
+        }
+        .btn-fancy::before {
+            content: '';
+            position: absolute;
+            top: 0; left: -100%; width: 100%; height: 100%;
+            background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.2), transparent);
+            transition: 0.5s;
+        }
+        .btn-fancy:hover {
+            transform: scale(1.05);
+            box-shadow: 0 0 30px rgba(0, 243, 255, 0.6), inset 0 0 20px rgba(0, 243, 255, 0.4);
+            background: rgba(0, 243, 255, 0.1);
+            color: white;
+        }
+        .btn-fancy:hover::before { left: 100%; }
+        .btn-fancy:active { transform: scale(0.95); }
+        
+        /* --- Level Card Styling --- */
+        .level-card {
+            background: var(--glass-bg);
+            border: 1px solid var(--border-color);
+            box-shadow: 0 4px 30px rgba(0, 0, 0, 0.2);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            transition: all 0.3s ease;
+            position: relative;
+            overflow: hidden;
+            border-radius: 1rem;
+        }
+        .level-card:hover:not(.locked) {
+            transform: translateY(-5px) scale(1.02);
+            box-shadow: 0 0 40px rgba(188, 19, 254, 0.6);
+            border-color: var(--neon-purple);
+        }
+        .level-card.locked {
+            filter: grayscale(100%) brightness(50%);
+            cursor: not-allowed;
+            opacity: 0.5;
+        }
+        .level-card .difficulty-badge {
+            font-size: 0.75rem;
+            font-weight: 700;
+            padding: 0.25rem 0.75rem;
+            border-radius: 9999px;
+            text-shadow: 0 0 5px black;
+        }
+        .level-card .title-font {
+            font-size: 1.5rem;
+            text-shadow: 0 0 10px rgba(0, 0, 0, 0.8);
+            color: white;
+        }
+        .level-card .level-number {
+            font-size: 3rem;
+            font-weight: 900;
+            color: var(--neon-purple);
+            text-shadow: 0 0 15px var(--neon-purple);
+        }
+        .level-card .lock-icon {
+            position: absolute;
+            top: 50%; left: 50%;
+            transform: translate(-50%, -50%);
+            font-size: 4rem;
+            color: rgba(255, 255, 255, 0.4);
+            text-shadow: 0 0 15px black;
+        }
+        
+        /* Scrollbar styling for Level Select */
+        #levelList::-webkit-scrollbar { width: 8px; }
+        #levelList::-webkit-scrollbar-thumb { background: var(--neon-purple); border-radius: 10px; }
+        #levelList::-webkit-scrollbar-track { background: #1a1a2e; }
+
+
+        /* --- HUD --- */
+        .hud-panel {
+            background: rgba(13, 13, 31, 0.8);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            box-shadow: 0 0 20px rgba(0,0,0,0.5);
+            backdrop-filter: blur(10px);
+            border-radius: 12px;
+            padding: 10px 20px;
+        }
+        .health-bar-container {
+            height: 24px;
+            background: #1a1a2e;
+            border: 2px solid #333;
+            border-radius: 4px;
+            padding: 2px;
+            box-shadow: inset 0 0 10px #000;
+            position: relative;
+            overflow: hidden;
+        }
+        .health-bar {
+            height: 100%;
+            border-radius: 2px;
+            position: relative;
+            transition: width 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        .health-bar::after { /* Shine effect on health bar */
+            content: '';
+            position: absolute;
+            top: 0; left: 0; right: 0; height: 50%;
+            background: linear-gradient(to bottom, rgba(255,255,255,0.4), transparent);
+        }
+        .hp-player { background: linear-gradient(90deg, #00b09b, var(--neon-green)); box-shadow: 0 0 15px var(--neon-green); }
+        .hp-enemy { background: linear-gradient(90deg, #800000, var(--neon-red)); box-shadow: 0 0 15px var(--neon-red); }
+
+        /* --- Ability Orbs --- */
+        .ability-orb {
+            width: 80px; height: 80px;
+            border-radius: 50%;
+            border: 3px solid rgba(255,255,255,0.5);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            font-weight: 900;
+            color: white;
+            position: relative;
+            overflow: hidden;
+            transition: all 0.2s;
+            background: radial-gradient(circle at 30% 30%, rgba(255,255,255,0.2), transparent 60%), #222;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.5), inset 0 0 20px rgba(0,0,0,0.8);
+            cursor: pointer;
+        }
+        .ability-orb span {
+            z-index: 2;
+            font-size: 0.8rem;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            text-shadow: 0 2px 4px rgba(0,0,0,0.8);
+        }
+        .ability-orb:active { transform: scale(0.90); }
+        
+        /* Orb Variations */
+        .orb-red { border-color: var(--neon-red); background-color: #4a0000; box-shadow: 0 0 20px var(--neon-red); }
+        .orb-blue { border-color: var(--neon-blue); background-color: #002c4a; box-shadow: 0 0 20px var(--neon-blue); }
+        .orb-purple { border-color: var(--neon-purple); background-color: #4a004a; box-shadow: 0 0 20px var(--neon-purple); }
+
+        .cooldown-overlay {
+            position: absolute;
+            bottom: 0; left: 0; width: 100%;
+            background-color: rgba(0, 0, 0, 0.85);
+            height: 0%;
+            transition: height 0.1s linear;
+            z-index: 1;
+        }
+
+        /* --- Misc --- */
+        #joystick-zone {
+            position: absolute; bottom: 30px; left: 30px;
+            width: 150px; height: 150px;
+            opacity: 0.6; transition: opacity 0.3s;
+        }
+        #joystick-zone:active { opacity: 1; }
+        
+        .vignette {
+            position: absolute; top:0; left:0; width:100%; height:100%;
+            box-shadow: inset 0 0 200px rgba(0,0,0,0.9);
+            pointer-events: none; z-index: 5;
+        }
+
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <canvas id="gameCanvas"></canvas>
+    <div class="vignette"></div>
+
+    <!-- Main Menu -->
+    <div id="mainMenu" class="ui-overlay interactive magic-bg flex flex-col items-center justify-center z-50">
+        <div class="text-center mb-12">
+            <h1 class="title-font text-7xl md:text-9xl neon-text mb-4">Sorcery Battle</h1>
+            <div class="h-1 w-1/2 mx-auto bg-gradient-to-r from-transparent via-purple-500 to-transparent opacity-50"></div>
+            <p class="text-blue-200 text-2xl mt-4 tracking-widest uppercase opacity-80">Master the Arcane</p>
+        </div>
+        
+        <button onclick="showLevelSelect()" class="btn-fancy w-64">ENTER THE NEXUS</button>
+
+        <div class="absolute bottom-8 text-blue-300/50 text-sm flex gap-8 uppercase tracking-widest">
+            <span><b class="text-white">TOUCH</b> for Movement and Casting</span>
+        </div>
+    </div>
+
+    <!-- Level Select Screen -->
+    <div id="levelSelectMenu" class="ui-overlay interactive magic-bg hidden flex flex-col items-center justify-center z-50 p-6 md:p-12">
+        <h2 class="title-font text-5xl neon-text mb-8 md:mb-12">The Cursed Gauntlet</h2>
+        
+        <div id="levelList" class="w-full max-w-5xl h-3/4 md:h-2/3 overflow-y-scroll p-4 md:p-8 space-y-6 level-card">
+            <!-- Level cards will be injected here by JS -->
+        </div>
+
+        <button onclick="showMainMenu()" class="btn-fancy mt-8 w-48 text-sm !p-3">BACK TO TITLE</button>
+    </div>
+
+    <!-- Game Over Screen (Stylized and Centered) -->
+    <div id="gameOverMenu" class="ui-overlay interactive magic-bg hidden flex flex-col items-center justify-center z-50">
+        <div class="p-8 md:p-16 text-center border-4 rounded-3xl" style="border-color: var(--neon-purple); box-shadow: 0 0 40px var(--neon-purple), inset 0 0 20px rgba(188, 19, 254, 0.5);">
+            <h2 id="winnerText" class="title-font text-6xl md:text-8xl mb-8 leading-tight"></h2>
+            <button onclick="showLevelSelect()" class="btn-fancy w-64 mt-6">CONTINUE ARCANA</button>
+        </div>
+    </div>
+
+    <!-- In-Game HUD -->
+    <div id="gameHUD" class="ui-overlay hidden z-20">
+        <!-- Top Info Bar -->
+        <div class="absolute top-0 left-0 w-full p-4 md:p-6 flex justify-between items-start pointer-events-none">
+            
+            <!-- Player Health -->
+            <div class="hud-panel flex flex-col w-[40%] max-w-[400px]">
+                <div class="flex justify-between mb-1">
+                    <span class="text-green-400 font-bold tracking-widest text-sm">YOU</span>
+                    <span id="playerHpText" class="text-green-400/70 text-xs">100%</span>
+                </div>
+                <div class="health-bar-container">
+                    <div id="playerHealth" class="health-bar hp-player" style="width: 100%"></div>
+                </div>
+            </div>
+
+             <!-- Enemy Health -->
+            <div class="hud-panel flex flex-col w-[40%] max-w-[400px] items-end">
+                <div class="flex justify-between w-full mb-1">
+                    <span id="enemyHpText" class="text-red-400/70 text-xs">100%</span>
+                    <span class="text-red-400 font-bold tracking-widest text-sm" id="enemyName">RIVAL</span>
+                </div>
+                 <div class="health-bar-container w-full">
+                    <div id="enemyHealth" class="health-bar hp-enemy float-right" style="width: 100%"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Controls Layer -->
+        <div class="absolute bottom-0 left-0 w-full h-full pointer-events-none">
+            <!-- Joystick Zone (Bottom Left) -->
+            <div id="joystick-zone" class="interactive"></div>
+
+            <!-- Abilities (Bottom Right) -->
+            <div class="absolute bottom-6 right-6 flex flex-col-reverse md:flex-row gap-6 interactive items-center">
+                <!-- Purple (Instant Kill) -->
+                <div id="btnPurple" class="ability-orb orb-purple transform scale-110">
+                    <span>PURPLE</span>
+                    <div class="cooldown-overlay" id="cd-purple"></div>
+                </div>
+                <!-- Red (Standard Projectile) -->
+                 <div id="btnRed" class="ability-orb orb-red mb-2 md:mb-0">
+                    <span>RED</span>
+                    <div class="cooldown-overlay" id="cd-red"></div>
+                </div>
+                <!-- Blue (Vortex/Suck) -->
+                <div id="btnBlue" class="ability-orb orb-blue mb-4 md:mb-0">
+                    <span>BLUE</span>
+                    <div class="cooldown-overlay" id="cd-blue"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    // --- Game Setup & Constants ---
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    let WIDTH, HEIGHT;
+
+    const GAME_STATE = {
+        MENU: 'menu',
+        LEVEL_SELECT: 'level_select',
+        PLAYING: 'playing',
+        GAMEOVER: 'gameover'
+    };
+    let currentState = GAME_STATE.MENU;
+    let currentLevelId = 1;
+    let unlockedLevel = parseInt(localStorage.getItem('unlockedLevel')) || 1;
+    let purpleUsed = false; // New state variable for the one-time kill
+
+    // Entities
+    let player, enemy, projectiles = [], particles = [];
+
+    // Inputs
+    let joystickManager;
+    let moveVector = { x: 0, y: 0 };
+    
+    // Progressive Level Data (20 Levels)
+    const LEVEL_DATA = [
+        { id: 1, name: "Whispering Wards", difficulty: "Apprentice", hp: 100, speed: 1.3, shootCdMin: 80, shootCdVar: 60, inaccuracy: 0.45, damageMult: 0.3, color: 'text-green-400' },
+        { id: 2, name: "The Fading Glare", difficulty: "Apprentice", hp: 120, speed: 1.5, shootCdMin: 70, shootCdVar: 50, inaccuracy: 0.40, damageMult: 0.4, color: 'text-green-400' },
+        { id: 3, name: "Siren's Lament", difficulty: "Apprentice", hp: 140, speed: 1.7, shootCdMin: 60, shootCdVar: 40, inaccuracy: 0.35, damageMult: 0.5, color: 'text-green-400' },
+        { id: 4, name: "Cursed Hourglass", difficulty: "Adept I", hp: 170, speed: 2.0, shootCdMin: 55, shootCdVar: 35, inaccuracy: 0.30, damageMult: 0.6, color: 'text-yellow-400' },
+        { id: 5, name: "Graveyard Fog", difficulty: "Adept I", hp: 200, speed: 2.2, shootCdMin: 50, shootCdVar: 30, inaccuracy: 0.25, damageMult: 0.7, color: 'text-yellow-400' },
+        { id: 6, name: "Shadow Veil", difficulty: "Adept II", hp: 230, speed: 2.4, shootCdMin: 45, shootCdVar: 25, inaccuracy: 0.20, damageMult: 0.8, color: 'text-yellow-400' },
+        { id: 7, name: "Crimson Pact", difficulty: "Adept II", hp: 260, speed: 2.6, shootCdMin: 40, shootCdVar: 20, inaccuracy: 0.18, damageMult: 0.9, color: 'text-yellow-400' },
+        { id: 8, name: "Silent Shrine", difficulty: "Adept III", hp: 290, speed: 2.8, shootCdMin: 35, shootCdVar: 18, inaccuracy: 0.16, damageMult: 1.0, color: 'text-yellow-400' },
+        { id: 9, name: "The Hungering Eye", difficulty: "Adept III", hp: 320, speed: 3.0, shootCdMin: 30, shootCdVar: 16, inaccuracy: 0.14, damageMult: 1.1, color: 'text-yellow-400' },
+        { id: 10, name: "Spectral Chill", difficulty: "Master I", hp: 350, speed: 3.2, shootCdMin: 28, shootCdVar: 15, inaccuracy: 0.12, damageMult: 1.2, color: 'text-orange-400' },
+        { id: 11, name: "Obsidian Prison", difficulty: "Master I", hp: 380, speed: 3.4, shootCdMin: 26, shootCdVar: 14, inaccuracy: 0.10, damageMult: 1.3, color: 'text-orange-400' },
+        { id: 12, name: "Rune of Torment", difficulty: "Master II", hp: 410, speed: 3.6, shootCdMin: 24, shootCdVar: 13, inaccuracy: 0.09, damageMult: 1.4, color: 'text-orange-400' },
+        { id: 13, name: "Soul Weaver", difficulty: "Master II", hp: 440, speed: 3.8, shootCdMin: 22, shootCdVar: 12, inaccuracy: 0.08, damageMult: 1.5, color: 'text-orange-400' },
+        { id: 14, name: "Echoing Vault", difficulty: "Master III", hp: 470, speed: 4.0, shootCdMin: 20, shootCdVar: 11, inaccuracy: 0.07, damageMult: 1.6, color: 'text-orange-400' },
+        { id: 15, name: "Serpent's Coil", difficulty: "Master III", hp: 500, speed: 4.2, shootCdMin: 18, shootCdVar: 10, inaccuracy: 0.06, damageMult: 1.7, color: 'text-orange-400' },
+        { id: 16, name: "The Blighted Hearth", difficulty: "Archmage I", hp: 550, speed: 4.5, shootCdMin: 16, shootCdVar: 9, inaccuracy: 0.05, damageMult: 1.8, color: 'text-red-400' },
+        { id: 17, name: "Frostbound Fate", difficulty: "Archmage I", hp: 600, speed: 4.8, shootCdMin: 14, shootCdVar: 8, inaccuracy: 0.04, damageMult: 1.9, color: 'text-red-400' },
+        { id: 18, name: "Void’s Grasp", difficulty: "Archmage II", hp: 650, speed: 5.1, shootCdMin: 12, shootCdVar: 7, inaccuracy: 0.03, damageMult: 2.0, color: 'text-red-400' },
+        { id: 19, name: "Nightmare Rift", difficulty: "Archmage II", hp: 700, speed: 5.4, shootCdMin: 10, shootCdVar: 6, inaccuracy: 0.02, damageMult: 2.1, color: 'text-red-400' },
+        { id: 20, name: "Archon's Decree", difficulty: "Legend", hp: 800, speed: 6.0, shootCdMin: 8, shootCdVar: 5, inaccuracy: 0.01, damageMult: 2.5, color: 'text-red-500' },
+    ];
+
+
+    // --- Classes ---
+    class Entity {
+        constructor(x, y, radius, color, hp, maxSpeed) {
+            this.x = x;
+            this.y = y;
+            this.radius = radius;
+            this.color = color;
+            this.hp = hp;
+            this.maxHp = hp;
+            this.speed = maxSpeed;
+            this.vx = 0;
+            this.vy = 0;
+            this.angle = 0;
+        }
+
+        takeDamage(amount) {
+            this.hp -= amount;
+            if (this.hp < 0) this.hp = 0;
+        }
+
+        draw(ctx) {
+            // Outer Glow
+            ctx.shadowBlur = 30;
+            ctx.shadowColor = this.color;
+            
+            // Main Body Gradient
+            let grad = ctx.createRadialGradient(this.x, this.y, this.radius * 0.2, this.x, this.y, this.radius);
+            grad.addColorStop(0, '#fff');
+            grad.addColorStop(0.5, this.color);
+            grad.addColorStop(1, 'rgba(0,0,0,0.5)');
+
+            ctx.beginPath();
+            ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
+            ctx.fillStyle = grad;
+            ctx.fill();
+            ctx.closePath();
+
+            // Inner Core
+            ctx.shadowBlur = 10;
+            ctx.shadowColor = '#fff';
+            ctx.beginPath();
+            ctx.arc(this.x, this.y, this.radius * 0.4, 0, Math.PI * 2);
+            ctx.fillStyle = '#fff';
+            ctx.fill();
+            ctx.closePath();
+
+            // Direction Indicator (Magic Circle fragment)
+            ctx.shadowBlur = 5;
+            ctx.shadowColor = this.color;
+            ctx.strokeStyle = this.color;
+            ctx.lineWidth = 3;
+            
+            ctx.beginPath();
+            ctx.arc(this.x, this.y, this.radius + 8, this.angle - 0.5, this.angle + 0.5);
+            ctx.stroke();
+            ctx.closePath();
+            
+            ctx.shadowBlur = 0; // Reset shadow for the next draw
+        }
+    }
+
+    class Player extends Entity {
+        constructor(x, y) {
+            super(x, y, 25, '#00ff99', 100, 4); // Neon Green
+            // Red (standard), Blue (suck), Purple (kill)
+            this.cooldowns = { red: 0, blue: 0, purple: 1200 }; // Purple starts with 20s (1200 frames) CD
+            this.maxCooldowns = { red: 30, blue: 60, purple: 1200 }; 
+        }
+
+        update() {
+            let dx = moveVector.x;
+            let dy = moveVector.y;
+
+            const length = Math.sqrt(dx * dx + dy * dy);
+            if (length > 1) {
+                dx /= length;
+                dy /= length;
+            }
+
+            this.vx = dx * this.speed;
+            this.vy = dy * this.speed;
+
+            if (dx !== 0 || dy !== 0) {
+                this.angle = Math.atan2(dy, dx);
+            }
+
+            this.x += this.vx;
+            this.y += this.vy;
+
+            // Boundaries
+            this.x = Math.max(this.radius + 5, Math.min(WIDTH - this.radius - 5, this.x));
+            this.y = Math.max(this.radius + 5, Math.min(HEIGHT - this.radius - 5, this.y));
+
+            // Update Cooldowns
+            for (let key in this.cooldowns) {
+                if (this.cooldowns[key] > 0) this.cooldowns[key]--;
+            }
+
+            updateCooldownUI('cd-red', this.cooldowns.red, this.maxCooldowns.red);
+            updateCooldownUI('cd-blue', this.cooldowns.blue, this.maxCooldowns.blue);
+            updateCooldownUI('cd-purple', this.cooldowns.purple, this.maxCooldowns.purple);
+        }
+    }
+
+    class Enemy extends Entity {
+        constructor(x, y, diffSettings) {
+            super(x, y, 25, '#ff0055', diffSettings.hp, diffSettings.speed); // Neon Red
+            this.diff = diffSettings;
+            this.shootTimer = 60;
+            this.state = 'chase';
+            this.stateTimer = 0;
+            this.name = diffSettings.name;
+            this.vortexTarget = null; // New property for blue ability pull
+            this.vortexTimer = 0;
+        }
+
+        applyVortex(targetX, targetY) {
+            this.vortexTarget = { x: targetX, y: targetY };
+            this.vortexTimer = 30; // Pull for 0.5 seconds
+        }
+
+        update(target) {
+            const dx = target.x - this.x;
+            const dy = target.y - this.y;
+            const dist = Math.sqrt(dx * dx + dy * dy);
+            this.angle = Math.atan2(dy, dx);
+
+            // Handle Vortex Effect
+            if (this.vortexTimer > 0 && this.vortexTarget) {
+                this.vortexTimer--;
+                const vortexDx = this.vortexTarget.x - this.x;
+                const vortexDy = this.vortexTarget.y - this.y;
+                const vortexAngle = Math.atan2(vortexDy, vortexDx);
+                // Strong pull force
+                this.vx = Math.cos(vortexAngle) * 10; 
+                this.vy = Math.sin(vortexAngle) * 10;
+                // Add particle effect to emphasize pull
+                createParticle(this.x, this.y, 10, '#00f3ff', 10);
+
+            } else {
+                 // Standard AI movement
+                this.stateTimer--;
+                if (this.stateTimer <= 0) {
+                    this.stateTimer = 30 + Math.random() * 60;
+                    const rand = Math.random();
+                    if (dist < 250) this.state = 'retreat';
+                    else if (dist > 500) this.state = 'chase';
+                    else this.state = rand > 0.4 ? 'strafe' : 'chase';
+                }
+
+                if (this.state === 'chase') {
+                    this.vx = Math.cos(this.angle) * this.speed;
+                    this.vy = Math.sin(this.angle) * this.speed;
+                } else if (this.state === 'retreat') {
+                    this.vx = -Math.cos(this.angle) * this.speed * 0.9;
+                    this.vy = -Math.sin(this.angle) * this.speed * 0.9;
+                } else if (this.state === 'strafe') {
+                    const strafeDir = (this.stateTimer % 20 > 10) ? 1 : -1;
+                    this.vx = Math.cos(this.angle + Math.PI/2 * strafeDir) * this.speed * 0.8;
+                    this.vy = Math.sin(this.angle + Math.PI/2 * strafeDir) * this.speed * 0.8;
+                }
+            }
+            
+            this.x += this.vx;
+            this.y += this.vy;
+
+            this.x = Math.max(this.radius + 5, Math.min(WIDTH - this.radius - 5, this.x));
+            this.y = Math.max(this.radius + 5, Math.min(HEIGHT - this.radius - 5, this.y));
+
+            // Shooting logic (unaffected by vortex)
+            this.shootTimer--;
+            if (this.shootTimer <= 0 && dist < 800) {
+                this.shootTimer = this.diff.shootCdMin + Math.random() * this.diff.shootCdVar;
+                const inaccuracy = (Math.random() - 0.5) * this.diff.inaccuracy;
+                shootProjectile(this.x, this.y, this.angle + inaccuracy, 'enemyBasic', false, this.diff.damageMult);
+            }
+        }
+    }
+
+    class Projectile {
+        constructor(x, y, angle, type, isPlayerOwned, damageMult = 1.0) {
+            this.x = x;
+            this.y = y;
+            this.type = type;
+            this.isPlayerOwned = isPlayerOwned;
+            this.markedForDeletion = false;
+            this.life = 300; // Safety despawn
+            this.angle = angle;
+
+            switch(type) {
+                case 'red': // Red (Fire) - standard damage
+                    this.speed = 12; this.radius = 12; this.damage = 15; this.color = '#ff0055'; break;
+                case 'blue': // Blue (Vortex) - low damage, applies pull
+                    this.speed = 15; this.radius = 10; this.damage = 5; this.color = '#00f3ff'; break;
+                case 'enemyBasic':
+                    this.speed = 10; this.radius = 10; this.damage = 10 * damageMult; this.color = '#bc13fe'; break;
+            }
+            this.vx = Math.cos(angle) * this.speed;
+            this.vy = Math.sin(angle) * this.speed;
+        }
+
+        update() {
+            this.x += this.vx;
+            this.y += this.vy;
+            this.life--;
+            if (this.life <= 0) this.markedForDeletion = true;
+
+            // Magical Trail
+            if (Math.random() > 0.3) {
+                 createParticle(this.x, this.y, this.radius * 0.6, this.color, 25);
+            }
+
+            if (this.x < -50 || this.x > WIDTH + 50 || this.y < -50 || this.y > HEIGHT + 50) {
+                this.markedForDeletion = true;
+            }
+        }
+
+        draw(ctx) {
+            ctx.shadowBlur = 20;
+            ctx.shadowColor = this.color;
+            ctx.beginPath();
+            ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
+            ctx.fillStyle = '#fff'; // Bright core
+            ctx.fill();
+            ctx.closePath();
+            
+            // Outer colored ring for better visibility
+            ctx.lineWidth = 2;
+            ctx.strokeStyle = this.color;
+            ctx.stroke();
+            ctx.shadowBlur = 0; // Reset shadow for the next draw
+        }
+    }
+
+    class Particle {
+        constructor(x, y, radius, color, life) {
+            this.x = x;
+            this.y = y;
+            this.radius = radius;
+            this.color = color;
+            this.life = life;
+            this.maxLife = life;
+            this.vx = (Math.random() - 0.5) * 3;
+            this.vy = (Math.random() - 0.5) * 3;
+        }
+        update() {
+            this.x += this.vx * 0.9; // Friction
+            this.y += this.vy * 0.9;
+            this.life--;
+            this.radius *= 0.94;
+        }
+        draw(ctx) {
+            // ctx.globalCompositeOperation = 'lighter'; 
+            ctx.globalAlpha = this.life / this.maxLife;
+            ctx.shadowBlur = 10;
+            ctx.shadowColor = this.color;
+            ctx.fillStyle = this.color;
+            ctx.beginPath();
+            ctx.arc(this.x, this.y, Math.max(0.1, this.radius), 0, Math.PI * 2);
+            ctx.fill();
+            ctx.globalAlpha = 1;
+            ctx.shadowBlur = 0;
+            // ctx.globalCompositeOperation = 'source-over';
+        }
+    }
+
+
+    // --- Helpers ---
+    function resizeCanvas() {
+        WIDTH = window.innerWidth;
+        HEIGHT = window.innerHeight;
+        canvas.width = WIDTH;
+        canvas.height = HEIGHT;
+    }
+
+    function createParticle(x, y, radius, color, life) {
+        particles.push(new Particle(x, y, radius, color, life));
+    }
+
+    function spawnExplosion(x, y, color, count) {
+        for(let i=0; i<count; i++) {
+            particles.push(new Particle(x, y, Math.random()*8+4, color, Math.random()*20+30));
+        }
+    }
+
+    function shootProjectile(x, y, angle, type, isPlayerOwned, damageMult=1.0) {
+        // Only shoot if player is actually moving, or default to a safe angle (0 = right)
+        if (moveVector.x === 0 && moveVector.y === 0) {
+            // If standing still, use the last known player angle.
+            angle = player.angle; 
+        }
+        projectiles.push(new Projectile(x, y, angle, type, isPlayerOwned, damageMult));
+    }
+
+    function updateCooldownUI(elementId, current, max) {
+        const el = document.getElementById(elementId);
+        if (el) {
+            const pct = (current / max) * 100;
+            el.style.height = `${pct}%`;
+            
+            // Special styling for Purple when ready
+            if (elementId === 'cd-purple') {
+                const btn = document.getElementById('btnPurple');
+                if (current === 0 && !purpleUsed) {
+                     btn.style.opacity = '1';
+                     btn.style.filter = 'none';
+                } else if (purpleUsed) {
+                    // Visually disable after use
+                    btn.style.opacity = '0.3';
+                    btn.style.filter = 'grayscale(100%)';
+                } else {
+                    btn.style.opacity = '0.6';
+                    btn.style.filter = 'none';
+                }
+            }
+        }
+    }
+
+    function checkCollision(c1, c2) {
+        const dx = c1.x - c2.x;
+        const dy = c1.y - c2.y;
+        const dist = Math.sqrt(dx * dx + dy * dy);
+        return { hit: dist < c1.radius + c2.radius, dist, dx, dy };
+    }
+
+    // --- State Transitions ---
+
+    function showMainMenu() {
+        currentState = GAME_STATE.MENU;
+        if (joystickManager) joystickManager.destroy();
+        document.getElementById('gameOverMenu').classList.add('hidden');
+        document.getElementById('levelSelectMenu').classList.add('hidden');
+        document.getElementById('gameHUD').classList.add('hidden');
+        document.getElementById('mainMenu').classList.remove('hidden');
+    }
+
+    function showLevelSelect() {
+        currentState = GAME_STATE.LEVEL_SELECT;
+        document.getElementById('mainMenu').classList.add('hidden');
+        document.getElementById('gameOverMenu').classList.add('hidden');
+        document.getElementById('gameHUD').classList.add('hidden');
+        document.getElementById('levelSelectMenu').classList.remove('hidden');
+        renderLevelCards();
+    }
+
+    function startGame(levelId) {
+        const level = LEVEL_DATA.find(l => l.id === levelId);
+        if (!level || levelId > unlockedLevel) return; // Guard locked levels
+
+        currentLevelId = levelId;
+        resizeCanvas();
+        player = new Player(WIDTH * 0.25, HEIGHT / 2);
+        enemy = new Enemy(WIDTH * 0.75, HEIGHT / 2, level);
+        purpleUsed = false; // Reset the one-time kill flag
+        
+        // Update Enemy HUD Name
+        document.getElementById('enemyName').textContent = level.name.toUpperCase();
+        
+        // Ensure Purple button is enabled visually at start (before CD wears off)
+        document.getElementById('btnPurple').style.opacity = '0.6';
+        document.getElementById('btnPurple').style.filter = 'none';
+
+
+        projectiles = [];
+        particles = [];
+        
+        document.getElementById('levelSelectMenu').classList.add('hidden');
+        document.getElementById('gameHUD').classList.remove('hidden');
+
+        setupJoystick();
+        currentState = GAME_STATE.PLAYING;
+    }
+
+    function gameOver(winner) {
+        currentState = GAME_STATE.GAMEOVER;
+        if (joystickManager) joystickManager.destroy();
+
+        let text, color;
+        if (winner === 'player') {
+            text = "VICTORY: CURSE BROKEN";
+            color = "var(--neon-green)";
+            // Unlock next level if the current one was the highest unlocked
+            if (currentLevelId === unlockedLevel && unlockedLevel < LEVEL_DATA.length) {
+                unlockedLevel++;
+                localStorage.setItem('unlockedLevel', unlockedLevel);
+            }
+        } else {
+            text = "DEFEAT: SOUL TRAPPED";
+            color = "var(--neon-red)";
+        }
+        
+        const winnerTextEl = document.getElementById('winnerText');
+        winnerTextEl.textContent = text;
+        winnerTextEl.style.color = color;
+        winnerTextEl.style.textShadow = `0 0 30px ${color}`;
+
+        // Update border color of the result box
+        const resultBox = document.querySelector('#gameOverMenu > div');
+        resultBox.style.borderColor = color;
+        resultBox.style.boxShadow = `0 0 40px ${color}, inset 0 0 20px ${color}80`;
+
+        document.getElementById('gameHUD').classList.add('hidden');
+        document.getElementById('gameOverMenu').classList.remove('hidden');
+    }
+
+    // --- Level Select Rendering ---
+
+    function renderLevelCards() {
+        const list = document.getElementById('levelList');
+        list.innerHTML = ''; // Clear existing cards
+
+        LEVEL_DATA.forEach(level => {
+            const isLocked = level.id > unlockedLevel;
+            const lockClass = isLocked ? 'locked' : '';
+
+            const cardHtml = `
+                <div class="level-card ${lockClass} p-4 md:p-6 flex items-center justify-between cursor-pointer" 
+                     onclick="${isLocked ? '' : `startGame(${level.id})`}">
+                    
+                    <div class="flex items-center space-x-6">
+                        <div class="level-number">${level.id.toString().padStart(2, '0')}</div>
+                        <div>
+                            <p class="title-font text-xl md:text-2xl mb-1">${level.name}</p>
+                            <span class="difficulty-badge bg-black/50 ${level.color}">${level.difficulty}</span>
+                        </div>
+                    </div>
+
+                    ${isLocked 
+                        ? '<i class="fas fa-lock lock-icon"></i>' 
+                        : '<i class="fas fa-star text-yellow-400 text-3xl"></i>'
+                    }
+                </div>
+            `;
+            list.innerHTML += cardHtml;
+        });
+    }
+
+
+    // --- Game Loop functions ---
+
+    function update() {
+        if (currentState !== GAME_STATE.PLAYING) return;
+
+        player.update();
+        enemy.update(player);
+
+        projectiles.forEach(p => {
+            p.update();
+            const collision = checkCollision(p, enemy);
+
+            if (p.isPlayerOwned && collision.hit) {
+                enemy.takeDamage(p.damage);
+                p.markedForDeletion = true;
+                spawnExplosion(p.x, p.y, p.color, 12);
+                
+                // Specific ability effects
+                if (p.type === 'blue') {
+                    // Apply the vortex pull
+                    enemy.applyVortex(p.x, p.y);
+                }
+                
+                // Simple knockback effect
+                enemy.vx += Math.cos(p.angle) * 8; 
+                enemy.vy += Math.sin(p.angle) * 8;
+            }
+            else if (!p.isPlayerOwned && checkCollision(p, player).hit) {
+                player.takeDamage(p.damage);
+                p.markedForDeletion = true;
+                spawnExplosion(p.x, p.y, p.color, 12);
+            }
+        });
+
+        particles.forEach(p => p.update());
+
+        projectiles = projectiles.filter(p => !p.markedForDeletion);
+        particles = particles.filter(p => p.life > 0);
+
+        // Update HUD
+        const playerHpPct = Math.ceil((player.hp / player.maxHp) * 100);
+        const enemyHpPct = Math.ceil((enemy.hp / enemy.maxHp) * 100);
+        document.getElementById('playerHealth').style.width = `${playerHpPct}%`;
+        document.getElementById('enemyHealth').style.width = `${enemyHpPct}%`;
+        document.getElementById('playerHpText').textContent = `${playerHpPct}%`;
+        document.getElementById('enemyHpText').textContent = `${enemyHpPct}%`;
+
+        if (player.hp <= 0) gameOver('enemy');
+        if (enemy.hp <= 0) gameOver('player');
+    }
+
+    function drawGrid(ctx) {
+        ctx.strokeStyle = 'rgba(0, 243, 255, 0.05)';
+        ctx.lineWidth = 1;
+        const gridSize = 80;
+        
+        for(let x=0; x<WIDTH; x+=gridSize) {
+            ctx.beginPath(); ctx.moveTo(x,0); ctx.lineTo(x,HEIGHT); ctx.stroke();
+        }
+        for(let y=0; y<HEIGHT; y+=gridSize) {
+            ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(WIDTH,y); ctx.stroke();
+        }
+    }
+
+    function draw() {
+        ctx.clearRect(0, 0, WIDTH, HEIGHT);
+        drawGrid(ctx);
+
+        ctx.globalCompositeOperation = 'lighter';
+        particles.forEach(p => p.draw(ctx));
+        ctx.globalCompositeOperation = 'source-over';
+
+        if (player && player.hp > 0) player.draw(ctx);
+        if (enemy && enemy.hp > 0) enemy.draw(ctx);
+
+        projectiles.forEach(p => p.draw(ctx));
+        
+        // Simple visual feedback for Purple range
+        if (currentState === GAME_STATE.PLAYING && player.cooldowns.purple === 0 && !purpleUsed) {
+            ctx.globalAlpha = 0.1;
+            ctx.fillStyle = '#bc13fe';
+            ctx.beginPath();
+            ctx.arc(player.x, player.y, 150, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.globalAlpha = 1;
+        }
+    }
+
+    function gameLoop() {
+        update();
+        draw();
+        requestAnimationFrame(gameLoop);
+    }
+
+    // --- Input Setup ---
+    function setupJoystick() {
+        if (joystickManager) joystickManager.destroy();
+        
+        const zone = document.getElementById('joystick-zone');
+        joystickManager = nipplejs.create({
+            zone: zone,
+            mode: 'static',
+            position: { left: '50%', top: '50%' },
+            color: 'cyan',
+            size: 120,
+            restOpacity: 0.8
+        });
+
+        joystickManager.on('move', (evt, data) => {
+            if (data && data.vector) {
+                moveVector.x = data.vector.x;
+                moveVector.y = -data.vector.y;
+            }
+        });
+
+        joystickManager.on('end', () => {
+            moveVector = { x: 0, y: 0 };
+        });
+    }
+
+    function setupControls() {
+        const bindAbility = (id, type, cdKey, instantKill = false) => {
+            const btn = document.getElementById(id);
+            const trigger = (e) => {
+                // Ignore if not playing
+                if (currentState !== GAME_STATE.PLAYING) {
+                    if (e.cancelable) e.preventDefault();
+                    return;
+                }
+                
+                // Prevent scrolling/zooming on button tap
+                if (e.cancelable) e.preventDefault(); 
+                
+                if (player && player.cooldowns[cdKey] <= 0) {
+                    
+                    if (instantKill) {
+                        // Purple Kill logic
+                        if (!purpleUsed) {
+                            const collision = checkCollision(player, enemy);
+                            
+                            if (collision.hit || collision.dist < 150) { // Check range (150 pixels)
+                                if (enemy.hp > 0) {
+                                    enemy.takeDamage(enemy.maxHp); // Instant Kill
+                                    purpleUsed = true;
+                                    // Massive visual effect on enemy/area
+                                    spawnExplosion(enemy.x, enemy.y, '#bc13fe', 100);
+                                }
+                            } else {
+                                // Failed due to range
+                                spawnExplosion(player.x, player.y, '#bc13fe', 5); // Failed visual feedback
+                            }
+                            player.cooldowns[cdKey] = player.maxCooldowns[cdKey];
+                            // Since it's one-time, set max cooldown to prevent reuse even if the counter hits zero.
+                            player.maxCooldowns[cdKey] = Infinity; 
+                        }
+                    } else {
+                        // Standard projectile fire, uses player's current movement angle
+                        shootProjectile(player.x, player.y, player.angle, type, true);
+                        player.cooldowns[cdKey] = player.maxCooldowns[cdKey];
+                    }
+                }
+            };
+            // Use touchstart for mobile responsiveness
+            btn.addEventListener('touchstart', trigger, {passive: false});
+            // Keep mousedown for testing/compatibility, but user asked for mobile focus
+            btn.addEventListener('mousedown', trigger); 
+        };
+
+        // Bind new abilities
+        bindAbility('btnRed', 'red', 'red');
+        bindAbility('btnBlue', 'blue', 'blue');
+        bindAbility('btnPurple', 'purple', 'purple', true); // The Instant Kill ability
+    }
+    
+    // --- Initialization ---
+    window.addEventListener('resize', resizeCanvas);
+    document.addEventListener('touchmove', function(e) { 
+        // Prevent default touchmove only if it's not the joystick, but preventing all is safer for an iframe game
+        if (e.target.id === 'gameCanvas' || e.target.closest('#game-container')) {
+             e.preventDefault(); 
+        }
+    }, { passive: false });
+    window.addEventListener('contextmenu', e => e.preventDefault());
+    
+    // Completely remove mouse down listener on canvas as it's no longer used for aiming/casting
+    canvas.removeEventListener('mousedown', () => {}); 
+
+    setupControls();
+    resizeCanvas();
+    gameLoop();
+</script>
+</body>
+</html>
